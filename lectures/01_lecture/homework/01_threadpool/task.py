@@ -61,8 +61,9 @@ def fetch_all(urls: list[str], max_workers: int = 4) -> list[str]:
         >>> fetch_all(["a", "b", "c"], max_workers=2)
         ['data:a', 'data:b', 'data:c']
     """
-    # TODO: реализуйте
-    raise NotImplementedError
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        results = pool.map(fetch_one, urls)
+        return list(results)
 
 
 # ═══════════════════════════════════════════════════════════
@@ -85,8 +86,17 @@ def fetch_all_with_errors(urls: list[str], max_workers: int = 4) -> list[str | N
         - Для "bad" URL вернуть None
         - Для остальных — результат fetch_one()
     """
-    # TODO: реализуйте
-    raise NotImplementedError
+    def fetch_safe(url: str) -> str | None:
+        try:
+            if "bad" in url:
+                raise ConnectionError(f"Не удалось загрузить {url}")
+            return fetch_one(url)
+        except Exception:
+            return None
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        results = pool.map(fetch_safe, urls)
+        return list(results)
 
 
 # ═══════════════════════════════════════════════════════════
@@ -123,5 +133,17 @@ def fetch_all_with_progress(
         )
         # completed[-1] == 3
     """
-    # TODO: реализуйте
-    raise NotImplementedError
+    total = len(urls)
+    completed = 0
+    results = []
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = [pool.submit(fetch_one, url) for url in urls]
+
+        for future in as_completed(futures):
+            results.append(future.result())
+            completed += 1
+            if progress_callback is not None:
+                progress_callback(completed, total)
+
+    return results

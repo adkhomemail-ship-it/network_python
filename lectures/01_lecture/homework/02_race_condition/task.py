@@ -37,8 +37,10 @@ def increment_with_race(counter: list[int], times: int) -> None:
         - Не использовать Lock
         - Содержать искусственную задержку между чтением и записью
     """
-    # TODO: реализуйте
-    raise NotImplementedError
+    for _ in range(times):
+        current = counter[0]
+        time.sleep(0.000001)
+        counter[0] = current + 1
 
 
 # ═══════════════════════════════════════════════════════════
@@ -56,8 +58,10 @@ def increment_safe(counter: list[int], times: int, lock: threading.Lock) -> None
         - Критическая секция должна быть минимальной
           (только чтение + запись, не весь цикл)
     """
-    # TODO: реализуйте
-    raise NotImplementedError
+    for _ in range(times):
+        with lock:
+            current = counter[0]
+            counter[0] = current + 1
 
 
 # ═══════════════════════════════════════════════════════════
@@ -94,17 +98,24 @@ class BankAccount:
 
     def __init__(self, initial_balance: float = 0.0) -> None:
         self.balance = initial_balance
-        # TODO: добавьте Lock
-        raise NotImplementedError
+        self.lock = threading.Lock()
 
     def deposit(self, amount: float) -> None:
-        # TODO: реализуйте
-        raise NotImplementedError
+        if amount < 0:
+            raise ValueError("Сумма пополнения не может быть отрицательной")
+
+        with self.lock:
+            self.balance += amount
 
     def withdraw(self, amount: float) -> None:
-        # TODO: реализуйте
-        raise NotImplementedError
+        if amount < 0:
+            raise ValueError("Сумма списания не может быть отрицательной")
+
+        with self.lock:
+            if amount > self.balance:
+                raise InsufficientFundsError("Недостаточно средств на счёте")
+            self.balance -= amount
 
     def get_balance(self) -> float:
-        # TODO: реализуйте
-        raise NotImplementedError
+        with self.lock:
+            return self.balance
