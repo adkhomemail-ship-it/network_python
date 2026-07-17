@@ -5,11 +5,29 @@ import os
 
 sys.path.insert(0, os.path.dirname(__file__))
 
+if "task" in sys.modules:
+    del sys.modules["task"]
+
 from starlette.testclient import TestClient
 
-from solution import app
+from task import app
 
 client = TestClient(app)
+
+
+class TestListItems:
+    def test_list_returns_200(self):
+        resp = client.get("/items")
+        assert resp.status_code == 200
+
+    def test_list_returns_items(self):
+        created = client.post("/items", json={"name": "Для списка"}).json()
+        resp = client.get("/items")
+        data = resp.json()
+
+        assert "items" in data
+        assert isinstance(data["items"], list)
+        assert any(item["id"] == created["id"] for item in data["items"])
 
 
 class TestCreateItem:
@@ -30,6 +48,10 @@ class TestCreateItem:
 
     def test_create_missing_name(self):
         resp = client.post("/items", json={})
+        assert resp.status_code == 422
+
+    def test_create_empty_name(self):
+        resp = client.post("/items", json={"name": ""})
         assert resp.status_code == 422
 
 
@@ -68,6 +90,18 @@ class TestUpdateItem:
         updated = client.put(f"/items/{item_id}", json={"name": "B"}).json()
         assert updated["id"] == item_id
 
+    def test_update_missing_name(self):
+        created = client.post("/items", json={"name": "A"}).json()
+        item_id = created["id"]
+        resp = client.put(f"/items/{item_id}", json={})
+        assert resp.status_code == 422
+
+    def test_update_empty_name(self):
+        created = client.post("/items", json={"name": "A"}).json()
+        item_id = created["id"]
+        resp = client.put(f"/items/{item_id}", json={"name": ""})
+        assert resp.status_code == 422
+
 
 class TestDeleteItem:
     def test_delete_returns_204(self):
@@ -103,6 +137,47 @@ class TestDeleteItem:
         resp = client.get(f"/items/{id2}")
         assert resp.status_code == 200
         assert resp.json()["id"] == id2
+
+
+class TestCounter:
+    def test_counter_increases(self):
+        created = client.post("/items", json={"name": "Счётчик"}).json()
+        item_id = created["id"]
+
+        first = client.get(f"/items/{item_id}/counter")
+        second = client.get(f"/items/{item_id}/counter")
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+        assert second.json()["counter"] == first.json()["counter"] + 1
+
+    def test_counter_item_not_found(self):
+        resp = client.get("/items/999999/counter")
+        assert resp.status_code == 404
+
+    def test_counter_thread_safe(self):
+        """Одновременные запросы не должны терять инкременты."""
+        import threading
+
+        created = client.post("/items", json={"name": "Потоки"}).json()
+        item_id = created["id"]
+        results = []
+
+        def call_counter():
+            resp = client.get(f"/items/{item_id}/counter")
+            results.append(resp)
+
+        threads = [threading.Thread(target=call_counter) for _ in range(20)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert all(resp.status_code == 200 for resp in results)
+
+        counters = [resp.json()["counter"] for resp in results]
+        assert len(set(counters)) == 20
+        assert max(counters) - min(counters) == 19
 
 
 class TestDivide:
